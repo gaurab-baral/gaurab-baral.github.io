@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Custom Pop‑in Text (with recorder)</title>
+<style>
+  :root { --pop-time:.45s; --stagger:.12s; }
+  *     { box-sizing:border-box; }
+  body  {
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    min-height:100vh; margin:0; background:#111; font-family:system-ui,sans-serif; color:#fff;
+    overflow:hidden; transition:background .3s;
+  }
+
+  /* ── control panel ── */
+  #controls{
+    position:fixed; top:1rem; left:50%; transform:translateX(-50%);
+    display:flex; flex-wrap:wrap; gap:.6rem; justify-content:center;
+    padding:.7rem 1rem; border-radius:.5rem;
+    background:#0006; backdrop-filter:blur(6px);
+  }
+  #controls label{ display:flex; align-items:center; gap:.25rem; font-size:.9rem; color:#eee; }
+  #controls input[type="text"]{ width:11rem; padding:.3rem .5rem; }
+  #controls input[type="color"],
+  #controls select,
+  #controls input[type="number"],
+  #controls input[type="range"]{ cursor:pointer; }
+  #controls button{ padding:.5rem 1.1rem; border:0; border-radius:.45rem; cursor:pointer; }
+
+  /* ── headline ── */
+  #message{ display:flex; gap:.05em; font-size:3rem; pointer-events:none; }
+  .letter   { opacity:0; transform:scale(.4); }
+  .blurInit { filter:blur(8px); }
+
+  /* keyframes with + without blur */
+  @keyframes popBlur {
+      50%  { opacity:1; transform:scale(1.15); filter:blur(2px); }
+      100% { opacity:1; transform:scale(1);    filter:blur(0);   }
+  }
+  @keyframes popClean {
+      50%  { opacity:1; transform:scale(1.15); }
+      100% { opacity:1; transform:scale(1);    }
+  }
+
+  /* ── blobs ── */
+  #blobs{ position:absolute; inset:0; pointer-events:none; filter:url(#goo) blur(30px);}
+  .blob{
+    position:absolute; width:180px; aspect-ratio:1;
+    background:linear-gradient(45deg,#ff512f,#dd2476);
+    opacity:.55; border-radius:50%;
+    animation:drift 20s linear infinite alternate;
+  }
+  .blob:nth-child(2){background:linear-gradient(45deg,#24c6dc,#514a9d);}
+  .blob:nth-child(3){background:linear-gradient(45deg,#ff9a9e,#fad0c4);}
+  @keyframes drift{ to{ transform:translate(var(--dx,60vw),var(--dy,60vh)) scale(.8);} }
+</style>
+</head>
+<body>
+
+<div id="blobs"></div>
+<div id="message"></div>
+
+<div id="controls">
+  <label>Text:<input id="textInput" type="text" value="Hello There"></label>
+  <label>Text colour:<input id="txtColor" type="color" value="#ffffff"></label>
+  <label>Font:
+    <select id="fontSel">
+      <option value="system-ui,sans-serif">System</option>
+      <option value="Times New Roman,serif">Times</option>
+      <option value="Courier New,monospace">Courier</option>
+      <option value="Comic Sans MS,cursive">Comic Sans</option>
+      <option value="Roboto,Arial,Helvetica,sans-serif">Roboto</option>
+    </select>
+  </label>
+  <label>Background:<input id="bgColor" type="color" value="#111111"></label>
+  <label><input id="blurToggle" type="checkbox" checked> Blur‑in</label>
+
+  <label><input id="blobToggle" type="checkbox"> Blobs</label>
+  <label>Count:<input id="blobNum" type="number" min="0" max="10" value="3" style="width:4rem;"></label>
+  <label>Size:<input id="blobSize" type="range" min="60" max="300" value="180"></label>
+  <label>Direction:
+    <select id="blobDir">
+      <option value="dr">Down‑Right</option>
+      <option value="dl">Down‑Left</option>
+      <option value="ur">Up‑Right</option>
+      <option value="ul">Up‑Left</option>
+    </select>
+  </label>
+  <label>Shape:
+    <select id="blobShape">
+      <option value="circle">Circle</option>
+      <option value="square">Square</option>
+      <option value="diamond">Diamond</option>
+      <option value="star">Star</option>
+    </select>
+  </label>
+
+  <button id="playBtn">Play animation</button>
+  <button id="recordBtn">Record video</button>
+</div>
+
+<!-- goo filter -->
+<svg width="0" height="0">
+  <filter id="goo">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur"/>
+    <feColorMatrix in="blur" mode="matrix"
+      values="1 0 0 0 0
+              0 1 0 0 0
+              0 0 1 0 0
+              0 0 0 18 -7" result="goo"/>
+    <feBlend in="SourceGraphic" in2="goo"/>
+  </filter>
+</svg>
+
+<script>
+/* ── refs ── */
+const msg      = document.getElementById('message');
+const blobsLay = document.getElementById('blobs');
+
+const textInp  = document.getElementById('textInput');
+const txtCol   = document.getElementById('txtColor');
+const fontSel  = document.getElementById('fontSel');
+const bgCol    = document.getElementById('bgColor');
+const blurTog  = document.getElementById('blurToggle');
+
+const blobTog  = document.getElementById('blobToggle');
+const blobNum  = document.getElementById('blobNum');
+const blobSize = document.getElementById('blobSize');
+const blobDir  = document.getElementById('blobDir');
+const blobShp  = document.getElementById('blobShape');
+
+const playBtn  = document.getElementById('playBtn');
+const recBtn   = document.getElementById('recordBtn');
+
+/* ── headline build ── */
+function rebuildMessage(){
+  msg.innerHTML='';
+  [...textInp.value].forEach(ch=>{
+    const span=document.createElement('span');
+    span.className='letter';
+    if(blurTog.checked) span.classList.add('blurInit');
+    span.textContent = ch===' ' ? '\u00A0' : ch;     // keep spaces visible
+    msg.appendChild(span);
+  });
+  msg.style.color      = txtCol.value;
+  msg.style.fontFamily = fontSel.value;
+}
+
+/* ── animation ── */
+function animate(){
+  const name = blurTog.checked ? 'popBlur' : 'popClean';
+  const letters=[...msg.querySelectorAll('.letter')];
+  letters.forEach((l,i)=>{
+    l.style.animation=`${name} var(--pop-time) cubic-bezier(.65,1.6,.3,1) forwards`;
+    l.style.animationDelay=`${i*parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stagger'))}s`;
+  });
+  return letters.length*parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stagger'))
+         + parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pop-time'));
+}
+
+/* ── blobs ── */
+const dirMap={dr:['60vw','60vh'],dl:['-60vw','60vh'],ur:['60vw','-60vh'],ul:['-60vw','-60vh']};
+function shapeCSS(shape){
+  switch(shape){
+    case 'square':  return {borderRadius:'0', clip:''};
+    case 'diamond': return {borderRadius:'0', clip:'polygon(50% 0%,100% 50%,50% 100%,0% 50%)'};
+    case 'star':    return {borderRadius:'0', clip:'polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)'};
+    default:        return {borderRadius:'50%',clip:''};
+  }
+}
+function makeBlobs(){
+  blobsLay.innerHTML='';
+  if(!blobTog.checked) return;
+  const n=+blobNum.value||0, size=blobSize.value+'px';
+  const [dx,dy]=dirMap[blobDir.value];
+  const {borderRadius:rad,clip:clipPath}=shapeCSS(blobShp.value);
+  for(let i=0;i<n;i++){
+    const b=document.createElement('div');
+    b.className='blob';
+    b.style.cssText=`
+      width:${size};height:${size};
+      left:${Math.random()*80}vw;top:${Math.random()*80}vh;
+      animation-delay:${-Math.random()*20}s;
+      --dx:${dx};--dy:${dy};
+      border-radius:${rad};${clipPath&&`clip-path:${clipPath};`}
+    `;
+    blobsLay.appendChild(b);
+  }
+}
+
+/* ── live background colour ── */
+bgCol.addEventListener('input',e=>{document.body.style.background=e.target.value;});
+
+/* ── event wiring ── */
+[textInp,txtCol,fontSel,blurTog].forEach(el=>el.addEventListener('input',rebuildMessage));
+[blobTog,blobNum,blobSize,blobDir,blobShp].forEach(el=>el.addEventListener('input',makeBlobs));
+
+playBtn.addEventListener('click',()=>{rebuildMessage();makeBlobs();animate();});
+
+/* ── recording ── */
+recBtn.addEventListener('click',async()=>{
+  try{
+    rebuildMessage(); makeBlobs();
+    const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:60},audio:false});
+    const rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'});
+    const chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{
+      const url=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));
+      Object.assign(document.createElement('a'),{href:url,download:'hello-there.webm'}).click();
+      URL.revokeObjectURL(url);
+    };
+    rec.start();
+    setTimeout(()=>{
+      const total=animate();                    // play after 3 s delay
+      setTimeout(()=>rec.stop(),(total+0.3)*1000);
+    },3000);
+  }catch(e){alert('Screen‑capture permission denied.');console.error(e);}
+});
+
+/* ── initial ── */
+rebuildMessage(); makeBlobs();
+
+/*
+  ➜ Convert the downloaded WebM to MP4 if needed:
+  ffmpeg -i hello-there.webm -c:v libx264 -crf 18 -pix_fmt yuv420p hello-there.mp4
+*/
+</script>
+
+</body>
+</html>
