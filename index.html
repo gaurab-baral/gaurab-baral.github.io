@@ -29,11 +29,13 @@ aside{position:absolute;bottom:7vh;left:50%;transform:translateX(-50%);display:f
 footer{align-items:flex-end}
 @media(max-width:1050px){aside{bottom:26vh}}
 @media(max-width:750px){footer{align-items:center;flex-direction:column;gap:24px}small{justify-content:center}small:before{display:none}footer button{padding:0 12px}main{padding:24px 5vw 5vh}aside{bottom:34vh}header{font-size:24px}header section svg{width:36px}nav{gap:5px}}
+@media(max-width:430px){header section{font-size:19px}header section svg{width:26px;margin-right:5px}header button{min-width:34px;height:34px}header a{max-width:58px;text-align:center}}
 </style>
 <canvas aria-label="A mountain lake. Drag or use arrow keys to look around. Tap the water for ripples."></canvas>
 <main>
 <header><section><svg viewBox="0 0 48 36"><path d="M2 28 16 8l5 7M12 28 28 4l18 24H2m20-15 6 5 4-5 6 5M10 33h28"/></svg>Stillwild</section>
 <nav>
+<a href="walk/" style="pointer-events:auto;color:ivory;font:14px Arial;letter-spacing:0">Take a walk</a>
 <button id="sound" aria-label="Nature sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path id="waves" d="m17 10 5 5m0-5-5 5"/></svg></button>
 <button id="full" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
 </nav></header>
