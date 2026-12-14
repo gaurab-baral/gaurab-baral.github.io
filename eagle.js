@@ -7,6 +7,23 @@ export function eagle(){
   const m=new T.Mesh(ball,new T.MeshStandardMaterial({color,roughness:.77}))
   m.position.set(x,y,z);m.scale.set(a,b,c);parent.add(m);return m
  }
+ // The shaft and slanted barbs follow the UVs as each primary bends.
+ const canvas=document.createElement('canvas')
+ canvas.width=128;canvas.height=384
+ const pen=canvas.getContext('2d')
+ pen.fillStyle='#dfd8ce';pen.fillRect(0,0,128,384)
+ for(let j=0;j<440;j++){
+  for(const s of [-1,1]){
+   pen.strokeStyle=j%3?'#5a42342e':'#fffbe770'
+   pen.beginPath();pen.moveTo(64,j-45)
+   pen.quadraticCurveTo(64+s*41,j-17,64+s*65,j+12*Math.sin(j*.042))
+   pen.stroke()
+  }
+ }
+ pen.fillStyle='#ffe7b599';pen.fillRect(62,0,4,384)
+ const barbs=new T.CanvasTexture(canvas)
+ barbs.anisotropy=4
+ const plumage=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:barbs,roughness:.66})
  // Curved vanes with a raised shaft and a tapered end.
  function feather(parent,x,y,z,w,len,angle,color,tip=0){
   const geo=new T.PlaneGeometry(1,1,4,10),p=geo.attributes.position
@@ -15,11 +32,11 @@ export function eagle(){
    const u=p.getX(i)*2,t=.5-p.getY(i)
    const width=w*(.78+.25*Math.sin(t*3.14))*Math.sqrt(1-t**7)
    p.setXYZ(i,u*width*.5+.04*t*t,tip*t*t+.019*(1-u*u)+.018*Math.sin(t*3.14),t*len)
-   const c=new T.Color(color).multiplyScalar((1-.32*Math.abs(u))*(.72+.34*t)+(u===0?.15:0))
+   const c=new T.Color(color).multiplyScalar((1-.32*Math.abs(u))*(.64+.58*t)+(u===0?.15:0))
    colors.push(c.r,c.g,c.b)
   }
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
-  const m=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}))
+  const m=new T.Mesh(geo,plumage)
   m.rotation.y=angle;m.position.set(x,y,z);parent.add(m)
  }
  for(let i=-6;i<=6;i++)feather(body,i*.015,-.03,.26,.115,.64-.002*i*i,i*.055,0xf8f1d9,-.045)

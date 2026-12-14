@@ -36,19 +36,101 @@ kbd:not(:first-child){margin-left:16px}
 #touch{display:flex}.phone{display:block}p{display:none}#hint{bottom:24%}#stats{font-size:12px}
 #title{top:14%}#launch{bottom:10%}small{font-size:9px;letter-spacing:3px}}
 @media(max-height:500px){#title{top:4%}#launch{bottom:4%}#start{padding:11px 28px}.phone{margin-top:8px}}
+#hud{align-items:start;padding:3vh 3vw}
+#vitals{text-align:left;line-height:1.65}
+#health{color:#ffbc9e;letter-spacing:4px;font-size:20px;line-height:1}
+#score{font-weight:500;font-size:13px;margin-top:5px}
+#stats{top:4vh}
+#home,#pause,#leave,#feed{border-radius:30px;background:#10263199;border:1px solid #fff6;backdrop-filter:blur(12px);padding:11px 18px;font-weight:600}
+#pause{padding:0;margin-left:6px}
+#home.active,#feed{background:#ffdb92;color:#352410;border-color:#ffdb92}
+#brood{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px}
+#brood i{display:block;width:9px;height:9px;border:1px solid #ffda84;transform:rotate(45deg)}
+#brood i.fed{background:#ffda84}
+#brood i:nth-child(3){margin-left:4px}
+#threat{position:absolute;top:16%;left:50%;transform:translateX(-50%);background:#8a2b1fdd;border-radius:24px;padding:9px 18px;white-space:nowrap;font-weight:600}
+#foe{position:absolute;transform:translate(-50%,-50%);color:#ff936c;text-shadow:0 1px 4px black;font-size:22px}
+#beacon{position:absolute;transform:translate(-50%,-50%);font-size:12px;font-weight:650;white-space:nowrap;text-shadow:0 1px 4px #001820}
+#beacon span{display:block;padding:4px 8px;background:#081d28a8;border-radius:15px}
+#beacon svg{display:block;margin:0 auto 3px;filter:drop-shadow(0 1px 3px #001820)}
+#hint{width:max-content;max-width:90%;left:50%;transform:translateX(-50%);padding:9px 17px;border-radius:24px;background:#071c27a1}
+#hint:empty{display:none}
+#roost{text-align:center;text-shadow:0 2px 12px #001825;position:absolute;inset:0;background:linear-gradient(#00182377,transparent 30%,transparent 60%,#03131ec9)}
+#roost h2{font:normal clamp(32px,6vh,62px) Georgia;margin:1.3vh 0}
+#roost header{margin-top:6vh}
+#roost footer{position:absolute;bottom:6vh;width:100%}
+#report{margin:0 auto 2.5vh;font-size:16px;max-width:92%}
+#roost button{margin:3px}
+#roost button:disabled{opacity:.68;cursor:default}
+#hit{position:absolute;inset:0;box-shadow:inset 0 0 16vh #c52b14;opacity:0;transition:opacity .2s}
+@media(max-width:720px){
+ #stats{top:98px;font-size:11px;left:3vw;transform:none}
+ #home{padding:9px 13px;font-size:12px}
+ #pause{width:36px;height:36px}
+ #score,#brood{font-size:12px}
+ #threat{top:20%;font-size:12px}
+ #report{font-size:14px}
+ #touch button{width:min(16vw,64px);height:min(16vw,64px);padding:0;font-size:14px}
+}
+@media(max-height:500px){
+ #roost header{margin-top:2vh}
+ #roost footer{bottom:2vh}
+ #report{margin-bottom:1vh;font-size:13px}
+ #hint{bottom:4%;max-width:44%;font-size:12px}
+ #threat{top:14%;font-size:12px}
+}
+
+#tools{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+#tools button,#takeoff{border-radius:32px;border:1px solid #fff6;padding:10px 16px;white-space:nowrap;background:#0b242ed6;color:white;font-size:13px}
+#tools b{margin-right:7px;color:#ffdb92}
+#hint{bottom:12%}
+#pin{position:absolute;transform:translate(-50%,-50%);color:#ffe0a4;background:#201905b5;padding:6px 12px;border-radius:12px;font-size:12px;white-space:nowrap}
+#rest{position:fixed;inset:auto 0 0;text-align:center;background:linear-gradient(transparent,#07191edb);padding:7vh 0 5vh;text-shadow:0 2px 5px #122}
+#rest h2{font:normal 34px Georgia;margin:12px 0}
+#takeoff{background:#ffdb92;color:#352410;padding:14px 28px;font-weight:600}
+@media(pointer:coarse),(max-width:720px){
+ #tools{bottom:calc(6% + 80px)}
+ #tools button{padding:9px 14px}
+ #tools b{display:none}
+ #hint{bottom:calc(6% + 128px);font-size:12px}
+}
+@media(max-height:500px){
+ #tools{bottom:5%}
+ #tools button{padding:6px 9px;font-size:11px}
+ #hint{bottom:18%}
+}
 </style>
 <main>
 <section id="menu">
 <div id="title"><small>EAGLE FLIGHT</small><h1>SKYBOUND</h1></div>
 <div id="launch"><button id="start">Take flight<span>→</span></button>
-<p><kbd>A　D</kbd> Steer <kbd>W</kbd> Dive <kbd>S</kbd> Pull up <kbd>Space</kbd> Flap</p>
-<p class="phone">Steer, dive and flap to catch fish</p></div>
+<p><kbd>A　D</kbd> Steer <kbd>W</kbd> Dive <kbd>S</kbd> Pull up <kbd>Space</kbd> Flap <kbd>N</kbd> Nest</p>
+<p class="phone">Catch fish and raise your eaglets</p></div>
 </section>
 <section id="game" hidden>
-<div id="hud"><div id="score">0 fish</div><div id="stats"></div><button id="pause" aria-label="Pause">Ⅱ</button></div>
-<div id="target"></div><div id="hint"></div>
+<div id="hit"></div>
+<div id="hud">
+ <div id="vitals"><div id="health"></div><div id="score"></div>
+ <div id="brood"><i></i><i></i><i></i><i></i><span id="growth"></span></div></div>
+ <div id="stats"></div>
+ <div><button id="home" title="Toggle guided flight home (N)">Auto return</button><button id="pause" aria-label="Pause"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M2 1h3v12H2zM9 1h3v12H9z"/></svg></button></div>
+</div>
+<div id="threat" hidden></div><div id="foe" hidden>▼</div>
+<div id="target"></div>
+<div id="beacon"><svg width="26" height="26" viewBox="0 0 26 26" fill="#153e3a" stroke="#acffdc" stroke-width="1.6"><circle cx="13" cy="13" r="12"/><path d="M6 13l7-6 7 6m-12-1v7h10v-7" fill="none"/></svg><span id="range"></span></div><div id="hint"></div>
+<div id="pin" hidden></div>
+<div id="tools">
+<button id="branch"><b>E</b>Branch</button>
+<button id="ground"><b>G</b>Ground</button>
+<button id="explore"><b>M</b>Explore</button>
+</div>
 <div id="touch"><div><button data-key="KeyA">←</button><button data-key="KeyD">→</button></div><div><button data-key="KeyW">Dive</button><button data-key="Space">Flap</button></div></div>
 </section>
 </main>
+<section id="rest" hidden><small>DRAG TO LOOK AROUND</small><h2 id="spot"></h2><button id="takeoff">Take flight →</button></section>
+<section id="roost" hidden>
+<header><small>THE EYRIE</small><h2 id="nestTitle">Home nest</h2><div id="nestStats"></div></header>
+<footer><div id="report" aria-live="polite"></div><button id="feed">Feed chicks</button><button id="leave">Fly out →</button></footer>
+</section>
 <script type="module" src="flight.js"></script>
 </html>
