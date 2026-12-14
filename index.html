@@ -1,51 +1,54 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stillwild · Alpine Lake</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Skybound · Eagle Flight</title>
+<link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#201831;color:ivory;font:14px Arial,sans-serif}
+body{margin:0;background:#223c47;color:#fffaf0;font:14px system-ui;touch-action:none;user-select:none}
 canvas,main{position:fixed;inset:0;width:100%;height:100%}
-canvas{touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}
-main{pointer-events:none;background:linear-gradient(#140d292e,transparent 23%,transparent 68%,#090819b8);padding:4vh 4vw 6vh;display:flex;flex-direction:column;justify-content:space-between}
-header,footer,nav,button,section{display:flex;align-items:center}
-header,footer{justify-content:space-between}
-header{font:28px Georgia,serif;letter-spacing:-1px}
-svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-header section svg{width:45px;height:38px;margin-right:10px}
-nav{gap:10px}
-button,footer nav{border:1px solid #fff5;background:#20183140;backdrop-filter:blur(14px);border-radius:40px;color:inherit}
-button{pointer-events:auto;cursor:pointer;height:46px;min-width:46px;justify-content:center;gap:9px;transition:.25s}
-button:hover{background:#ffffff30}
-footer nav{padding:5px;gap:1px}
-footer button{border:none;background:none;padding:0 19px;backdrop-filter:none}
-button[aria-pressed=true]{background:#fff1da;color:#302536}
-h1{font:normal clamp(52px,6vw,100px)/1 Georgia,serif;margin:12px 0 0;letter-spacing:-.055em}
-small{display:flex;align-items:center;gap:14px;font:bold 10px Arial;letter-spacing:3px}
-small:before{content:'';width:38px;height:1px;background:currentColor}
-aside{position:absolute;bottom:7vh;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;opacity:.84;transition:opacity .6s;font-size:13px}
-footer{align-items:flex-end}
-@media(max-width:1050px){aside{bottom:26vh}}
-@media(max-width:750px){footer{align-items:center;flex-direction:column;gap:24px}small{justify-content:center}small:before{display:none}footer button{padding:0 12px}main{padding:24px 5vw 5vh}aside{bottom:34vh}header{font-size:24px}header section svg{width:36px}nav{gap:5px}}
-@media(max-width:430px){header section{font-size:19px}header section svg{width:26px;margin-right:5px}header button{min-width:34px;height:34px}header a{max-width:58px;text-align:center}}
+main{pointer-events:none;text-align:center;text-shadow:0 2px 14px #001c2b99;background:linear-gradient(#08233855,transparent 37%,transparent 64%,#041821aa)}
+button{border:none;cursor:pointer;pointer-events:auto;font:inherit;color:inherit;transition:.2s}
+button:hover{filter:brightness(1.15)}
+#title{position:absolute;top:9%;width:100%}
+h1{font:normal min(10vw,14vh)/1.1 Georgia,serif;letter-spacing:.13em;text-indent:.13em;margin:1vh 0;text-shadow:0 3px 24px #0f2a3f55}
+small{font-size:11px;letter-spacing:5px;font-weight:600}
+#title small:before,#title small:after{content:'';display:inline-block;vertical-align:middle;width:48px;height:1px;background:#ffebba;margin:0 16px}
+#launch{position:absolute;bottom:6%;width:100%}
+#start{background:#ffdb92;color:#302516;padding:18px 38px;border-radius:40px;box-shadow:0 6px 30px #02162055;font-weight:650;letter-spacing:.4px;font-size:17px}
+#start span{margin-left:20px}
+p{margin:3.5vh 0 0;display:flex;align-items:center;justify-content:center;gap:10px}
+kbd,#pause,#touch button{border:1px solid #fff7;background:#0d202b52;backdrop-filter:blur(12px);border-radius:7px;padding:6px 10px;font:600 12px system-ui}
+kbd:not(:first-child){margin-left:16px}
+#hud{display:flex;justify-content:space-between;align-items:center;padding:3vh 4vw;font-variant-numeric:tabular-nums;font-weight:600}
+#pause{width:44px;height:44px;border-radius:50%;font-size:16px}
+#stats{position:absolute;left:50%;transform:translateX(-50%)}
+#hint{position:absolute;bottom:8%;width:100%;font-weight:500}
+#target{position:absolute;transform:translate(-50%,-50%);font-size:12px;font-weight:bold}
+#target:before{content:'';display:block;margin:0 auto 5px;border:2px solid #ffda84;width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 1px #1235}
+#touch,.phone{display:none}
+#touch{position:absolute;bottom:6%;width:100%;justify-content:space-between;padding:0 4vw}
+#touch button{border-radius:50%;width:64px;height:64px;font-size:16px;margin:2px}
+#touch button:active{background:#dfaa52}
+[hidden]{display:none!important}
+@media(pointer:coarse),(max-width:720px){
+#touch{display:flex}.phone{display:block}p{display:none}#hint{bottom:24%}#stats{font-size:12px}
+#title{top:14%}#launch{bottom:10%}small{font-size:9px;letter-spacing:3px}}
+@media(max-height:500px){#title{top:4%}#launch{bottom:4%}#start{padding:11px 28px}.phone{margin-top:8px}}
 </style>
-<canvas aria-label="A mountain lake. Drag or use arrow keys to look around. Tap the water for ripples."></canvas>
 <main>
-<header><section><svg viewBox="0 0 48 36"><path d="M2 28 16 8l5 7M12 28 28 4l18 24H2m20-15 6 5 4-5 6 5M10 33h28"/></svg>Stillwild</section>
-<nav>
-<a href="walk/" style="pointer-events:auto;color:ivory;font:14px Arial;letter-spacing:0">Take a walk</a>
-<button id="sound" aria-label="Nature sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path id="waves" d="m17 10 5 5m0-5-5 5"/></svg></button>
-<button id="full" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
-</nav></header>
-<footer><div><small>ITALIAN DOLOMITES</small><h1>Alpine Lake</h1></div>
-<aside><svg viewBox="0 0 24 24"><path d="M2 12h20M7 7l-5 5 5 5m10-10 5 5-5 5"/></svg>Drag to explore</aside>
-<nav aria-label="Time of day">
-<button aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Day</button>
-<button aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 16h20M5 20h14M6 16a6 6 0 0 1 12 0M12 4v3M3 8l2 2m16-2-2 2"/></svg>Sunset</button>
-<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></svg>Night</button>
-</nav></footer>
+<section id="menu">
+<div id="title"><small>EAGLE FLIGHT</small><h1>SKYBOUND</h1></div>
+<div id="launch"><button id="start">Take flight<span>→</span></button>
+<p><kbd>A　D</kbd> Steer <kbd>W</kbd> Dive <kbd>S</kbd> Pull up <kbd>Space</kbd> Flap</p>
+<p class="phone">Steer, dive and flap to catch fish</p></div>
+</section>
+<section id="game" hidden>
+<div id="hud"><div id="score">0 fish</div><div id="stats"></div><button id="pause" aria-label="Pause">Ⅱ</button></div>
+<div id="target"></div><div id="hint"></div>
+<div id="touch"><div><button data-key="KeyA">←</button><button data-key="KeyD">→</button></div><div><button data-key="KeyW">Dive</button><button data-key="Space">Flap</button></div></div>
+</section>
 </main>
-<script src="lake.js"></script>
+<script type="module" src="flight.js"></script>
 </html>
