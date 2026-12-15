@@ -1,6 +1,14 @@
 import * as T from './walk/three.js'
 import {height,river} from './valley.js'
 
+// Cull whole groups of small details instead of submitting every twig twice
+// for the main view and the water reflection.
+const detailBatches=[]
+export function updateScenery(camera){
+ for(const {batch,range} of detailBatches){
+  batch.visible=batch.boundingSphere.center.distanceToSquared(camera.position)<range*range
+ }
+}
 const V=T.Vector3
 const {sin,cos,PI,hypot,min}=Math
 let seed=234
@@ -35,25 +43,41 @@ function instances(scene,geometry,material){
     batch.setMatrixAt(i,matrix)
     batch.setColorAt(i,color)
    })
+    batch.computeBoundingSphere()
+    detailBatches.push({batch,range:batch.boundingSphere.radius+(geometry.type==='DodecahedronGeometry'?510:1050)})
     scene.add(batch)
    }
   }
  }
 }
 function leaves(){
+ // Radial stems and separated sprays preserve negative space at the edges.
  const canvas=document.createElement('canvas')
- canvas.width=canvas.height=256
+ canvas.width=canvas.height=512
  const c=canvas.getContext('2d')
- for(let clump=0;clump<95;clump++){
-  const r=103*Math.sqrt(random()),a=random()*2*PI
-  const u=128+cos(a)*r,v=128+sin(a)*r
-  for(let j=0;j<96;j++){
-   const b=random()*6.28,d=random()*24,n=110+random()*86+(128-v)*.42
+ let state=61
+ const rng=()=> (state=state*16807%2147483647)/2147483647
+ function twig(x,y,angle,r,depth){
+  const a=x+cos(angle)*r,b=y+sin(angle)*r
+  c.strokeStyle='#565442'
+  c.lineWidth=depth+.7
+  c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke()
+  if(depth>0){
+   for(let i=-1;i<=1;i++)twig(a,b,angle+i*.76+rng()*.42,r*(.49+rng()*.28),depth-1)
+   return
+  }
+  const l=174+(256-b)*.24
+  for(let j=0;j<35;j++){
+   const t=rng()*6.28,dist=rng()*26
+   const n=l+92*(rng()-.5)
    c.fillStyle='rgb('+n+','+n+','+n+')'
-   c.beginPath();c.ellipse(u+d*cos(b),v+d*sin(b),2+random()*5,2+random()*3,b,0,PI*2);c.fill()
+   c.beginPath();c.ellipse(a+dist*cos(t),b+dist*sin(t),3+rng()*7,2+rng()*3,t,0,PI*2);c.fill()
   }
  }
- return new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),side:T.DoubleSide,alphaTest:.47})
+ for(let i=0;i<11;i++)twig(256,256,i*2.4,56+rng()*44,3)
+ const map=new T.CanvasTexture(canvas)
+ map.anisotropy=2
+ return new T.MeshBasicMaterial({map,side:T.DoubleSide,alphaTest:.41})
 }
 
 export function wilds(scene){
@@ -83,7 +107,7 @@ export function wilds(scene){
   const top=base.clone().add(new V(.32,high,0))
   const tint=species===0?0x563d2b:0xaf9c75
   log(base,top,.46,tint)
-  const crown=species===0?0x567b36:species===1?0xf4a731:0xcd5221
+  const crown=species===0?0x435d26:species===1?0xb19434:0xb45827
   for(let j=0;j<7;j++){
    const a=angle+2.4*j
    const spread=j<2?5.9:3.35

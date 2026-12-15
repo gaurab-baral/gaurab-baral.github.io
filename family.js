@@ -1,10 +1,11 @@
 import * as T from './walk/three.js'
+import {eagle,roostBird} from './eagle.js'
 import {height} from './valley.js'
 
 const {sin,cos,PI,max,min,hypot,atan2}=Math
 const V=T.Vector3
 export const home=new V(-60,height(-60,720)+33,720)
-const sphere=new T.SphereGeometry(1,14,10)
+const sphere=new T.SphereGeometry(1,40,20)
 const materials=new Map()
 function part(parent,geo,color,x,y,z,w,h,d){
  if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.86}))
@@ -22,77 +23,24 @@ function branch(group,a,b,r,c){
  return rod
 }
 
-// Resting posture, with folded wings, overlapping coverts, and talons on the rim.
-export function perchedEagle(parent,color){
- const bird=new T.Group(),head=new T.Group()
- parent.add(bird);bird.add(head)
- egg(bird,color,0,.56,0,.326,.5,.337).rotation.x=.28
- egg(bird,0xfff8e1,0,.27,-.53,.21,.065,.34).rotation.x=-.32
- for(const s of [-1,1]){
-  egg(bird,0x39261f,s*.278,.53,-.118,.115,.44,.257).rotation.x=.61
-  for(let i=0;i<5;i++){
-   const f=egg(bird,0x59402a+i*0x020202,s*(.32+i*.008),.45+i*.037,-.285+i*.072,.054,.28,.071)
-   f.rotation.x=.77
-  }
-  for(let j=0;j<3;j++)for(let k=0;k<6;k++){
-   const covert=egg(bird,0x4c3428+k*0x030202,s*(.371-.006*k),.54+.043*j-k*.024,.095-.062*k-.021*j,.031,.154,.061)
-   covert.rotation.x=.49+.19*j
-  }
-  egg(bird,0x865728,s*.14,.14,.056,.075,.136,.076)
-  egg(bird,0xf6ac36,s*.154,.04,.064,.103,.056,.151)
-  for(let i=-1;i<=1;i++)egg(bird,0xc67d14,s*.154+i*.048,.032,.18,.023,.032,.094)
- }
- head.position.set(0,1,.19)
- egg(head,0xfff9ea,0,.02,0,.231,.192,.265)
- egg(head,0xebdfcc,0,-.12,-.04,.239,.167,.226)
- egg(head,0xffbc31,0,-.02,.246,.093,.066,.158)
- egg(head,0xe89e1f,0,-.067,.36,.046,.076,.043)
- for(const s of [-1,1]){
-  egg(head,0xf9ae2e,s*.163,.055,.189,.036,.033,.03)
-  egg(head,0x20180e,s*.168,.055,.21,.021,.022,.017)
-  egg(head,0xfff9ec,s*.157,.093,.176,.082,.021,.049).rotation.z=s*.31
- }
- for(let i=0;i<15;i++){
-  const a=2*PI*i/15
-  const collar=egg(head,0xf4eddf,.194*sin(a),-.19,.174*cos(a)-.048,.049,.127,.044)
-  collar.rotation.x=-.42*cos(a)
-  collar.rotation.z=.33*sin(a)
- }
- return {bird,head}
-}
+export const perchedEagle=parent=>roostBird(parent)
 
 function chick(nest,side){
- const fledgling=perchedEagle(nest,0x694832)
+ const fledgling=perchedEagle(nest)
  fledgling.bird.position.set(side*.73,.118,-.54)
  fledgling.bird.rotation.y=-side*.48
- fledgling.bird.scale.setScalar(.94)
- const bird=new T.Group()
- bird.position.set(side*.55,.06,-.52)
+ fledgling.bird.scale.setScalar(.9)
+ const {bird,head}=roostBird(nest,true)
+ bird.position.set(side*.55,.12,-.52)
  bird.rotation.y=-side*.38
- nest.add(bird)
- const head=new T.Group()
- head.position.set(0,.57,.09)
- bird.add(head)
- egg(bird,0xc4b5a1,0,.28,0,.31,.34,.3)
- egg(bird,0xeee6d3,0,.31,.088,.272,.315,.268)
- egg(head,0xf8f0de,0,.04,0,.286,.263,.262)
- for(const s of [-1,1]){
-  egg(bird,0x80664e,s*.263,.3,-.04,.097,.227,.214).rotation.x=.42
-  egg(head,0x261911,s*.132,.068,.224,.042,.049,.032)
-  egg(head,0xffffff,s*.132+.01,.082,.251,.013,.013,.009)
-  egg(bird,0xde9521,s*.12,.047,.19,.076,.046,.12)
- }
- egg(head,0xf4b238,0,-.006,.273,.086,.058,.105).rotation.x=.28
- const jaw=egg(head,0xba722a,0,-.071,.268,.063,.023,.082)
  return (t,meals,feeding,atHome)=>{
   fledgling.bird.visible=atHome&&meals>=2
   fledgling.head.rotation.y=.36*sin(t*1.64+side)
   bird.visible=meals<2
-  bird.scale.setScalar(meals===1?1.32:1)
+  bird.scale.setScalar(meals===1?1.18:.92)
   head.rotation.y=.34*sin(t*1.8+side)
-  head.rotation.x=(feeding?-.45:0)+.14*sin(t*4+side)
-  jaw.rotation.x=feeding ? .55+.42*sin(t*16):.2+.14*sin(t*4)
-  bird.position.y=.06+(feeding ? .09*absSin(t*8):0)
+  head.rotation.x=(feeding ? .39:0)+.14*sin(t*4+side)
+  bird.position.y=.12+(feeding ? .04*Math.abs(sin(t*8)):0)
  }
 }
 const absSin=a=>Math.abs(sin(a))
@@ -233,37 +181,19 @@ export function makeNest(scene){
  return (t,fed,feeding,atHome=false)=>{
   shadows.forEach((s,i)=>s.visible=atHome||(i<2&&fed<(i+1)*2))
   adult.bird.visible=atHome
-  adult.head.rotation.y=.34+.12*sin(t*2)
-  adult.head.rotation.x=feeding>=0 ? .72:.24+.12*sin(t*1.6)
+  adult.head.rotation.y=-.34+.12*sin(t*2)
+  adult.head.rotation.x=feeding>=0 ? -.59:-.15+.12*sin(t*1.6)
   chicks.forEach((animate,i)=>animate(t,max(0,fed-i*2),feeding===i,atHome))
  }
 }
 
-// Smaller silhouettes for the flock, with broad flight feathers and articulated wings.
 function flyer(scene,rival){
- const body=new T.Group()
- const dark=rival?0x281e23:0x4a3021,light=rival?0xa74120:0xfff3d7
+ const {body,pose}=eagle(rival)
  scene.add(body)
- egg(body,dark,0,0,0,.185,.16,.52)
- egg(body,light,0,.06,-.41,.15,.14,.24)
- egg(body,0xe9a73c,0,.04,-.625,.066,.057,.12)
- egg(body,light,0,0,.53,.21,.045,.36)
- const wings=[]
- for(const side of [-1,1]){
-  const wing=new T.Group()
-  wing.scale.x=side
-  body.add(wing);wings.push(wing)
-  egg(wing,dark,.73,0,.015,.83,.091,.28)
-  egg(wing,rival?0x8c3820:0x775539,.73,.045,-.085,.67,.061,.134)
-  for(let i=0;i<6;i++){
-   const tip=egg(wing,dark,1.46-i*.089,0,-.077+i*.081,.49-i*.024,.036,.08)
-   tip.rotation.y=.12-i*.18
-  }
- }
- body.scale.setScalar(rival?1.18:.83)
+ body.scale.setScalar(rival?1.09:.79)
  body.visible=false
  return {body,pos:body.position,pose(t,effort){
-  for(const wing of wings)wing.rotation.z=.08+(.09+effort*.46)*sin(t*9)
+  pose(t,effort,Math.max(0,-body.rotation.x-.28),0,body.rotation.x)
  }}
 }
 

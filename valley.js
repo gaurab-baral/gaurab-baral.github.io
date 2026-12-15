@@ -53,16 +53,17 @@ export function valley(scene){
  void main(){
  vec3 n=normalize(d);
  float s=max(0.,dot(n,normalize(vec3(-.39,.265,-1.0))));
- vec3 c=mix(vec3(1.,.89,.72),vec3(.06,.26,.46),smoothstep(-.06,.58,n.y));
+ vec3 c=mix(vec3(1.,.89,.72),vec3(.025,.175,.365),smoothstep(-.06,.58,n.y));
  vec2 p=n.xz/max(.04,n.y)*1.7;
  float a=0.,b=.52;
  for(int i=0;i<6;i++){a+=b*noise(p);p=p*2.07+3.;b*=.49;}
- c=mix(c,vec3(1.,.96,.88),smoothstep(.49,.79,a)*smoothstep(.01,.18,n.y));
- c+=vec3(1.,.68,.32)*(.43*pow(s,12.)+.71*pow(s,110.)+1.2*pow(s,1200.)+6.*smoothstep(.99984,.9999,s));
+ c=mix(c,vec3(1.,.96,.88),smoothstep(.49,.74,a)*smoothstep(.01,.18,n.y));
+ c+=vec3(1.,.68,.32)*(.43*pow(s,12.)+.71*pow(s,110.)+1.62*pow(s,1200.)+6.*smoothstep(.99984,.9999,s));
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`
  }))
+ sky.renderOrder=5
  scene.add(sky)
  // Tileable noise channels for rock ribs, vegetation patches, and fine grit.
  const data=new Uint8Array(512*512*4)
@@ -89,15 +90,28 @@ export function valley(scene){
  shadePen.scale(.75,.75);shadePen.translate(2048,2048)
  const shadows=new T.CanvasTexture(cover)
  shadows.flipY=false
+ const loader=new T.TextureLoader()
+ function tileMap(url){
+  const texture=loader.load(url)
+  texture.wrapS=texture.wrapT=T.RepeatWrapping
+  texture.anisotropy=4
+  return texture
+ }
+ const rockAlbedo=tileMap('./textures/rock023_alb_ht.jpg')
+ const rockNormal=tileMap('./textures/rock023_nrm_rgh.jpg')
+ const grassAlbedo=tileMap('./textures/ground037_alb_ht.jpg')
  const mat=new T.MeshLambertMaterial({vertexColors:true})
  mat.onBeforeCompile=shader=>{
+  shader.uniforms.crag={value:rockAlbedo}
+  shader.uniforms.fissure={value:rockNormal}
+  shader.uniforms.litter={value:grassAlbedo}
   shader.uniforms.strata={value:tex};shader.uniforms.shadeMap={value:shadows}
   shader.vertexShader='varying vec3 groundPos; varying vec3 slopeNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    groundPos=(modelMatrix*vec4(position,1.)).xyz;
    slopeNormal=normal;
   `)
-  shader.fragmentShader='uniform sampler2D strata; uniform sampler2D shadeMap; varying vec3 groundPos; varying vec3 slopeNormal;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='uniform sampler2D crag, fissure, litter, strata; uniform sampler2D shadeMap; varying vec3 groundPos; varying vec3 slopeNormal;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec2 uv=groundPos.xz;
    vec3 macro=texture2D(strata,uv/368.).rgb;
@@ -106,21 +120,34 @@ export function valley(scene){
    vec3 ribs=texture2D(strata,vec2(uv.x-uv.y*.43,h*2.35+uv.y*.54)/65.+mid.gr*.042).rgb;
    float rock=smoothstep(.12,.38,1.-slopeNormal.y+macro.r*.27+mid.r*.21-.17);
    float snow=smoothstep(208.,248.,h+42.*macro.r-105.*(1.-slopeNormal.y)-22.*mid.r);
-   float lightness=.38+macro.g*.62+mid.r*.66+mid.b*.22;
-   vec3 grass=diffuseColor.rgb*lightness*mix(vec3(.43,.68,.66),vec3(1.37,1.09,.76),smoothstep(.32,.8,mid.g));
-   vec3 stone=mix(vec3(.048,.054,.065),vec3(.53,.45,.36),smoothstep(.18,.74,ribs.r*.57+mid.r*.32+macro.g*.3));
-   stone*=.49+ribs.b*.53+.33*macro.r+texture2D(strata,uv/23.).r*.18;
-   stone*=mix(vec3(1.),vec3(1.64,.76,.48),smoothstep(450.,1050.,uv.x));
-   vec3 land=mix(grass,stone,max(rock,smoothstep(126.,203.,h)));
-   land=mix(land,vec3(.94,.965,1.)*(.78+.32*mid.g),snow);
-   land=mix(vec3(.45,.35,.21)*(.42+ribs.r+mid.b*.43),land,smoothstep(.15,4.,h+macro.r*4.-1.));
+   // Project the cliff material onto all three axes to avoid stretched
+   // horizontal bands on steep slopes. The finer sample breaks up repetition.
+   vec3 axis=pow(abs(normalize(slopeNormal)),vec3(5.));
+   axis/=dot(axis,vec3(1.));
+   vec3 p=groundPos/55.+vec3(mid.grg)*.055;
+   vec3 wall=texture2D(crag,p.zy).rgb*axis.x+texture2D(crag,p.xy).rgb*axis.z+texture2D(crag,p.xz).rgb*axis.y;
+   vec2 cut=vec2(uv.x+uv.y*.63,h+.48*uv.y)/16.;
+   vec3 grain=texture2D(crag,cut).rgb;
+   vec3 detail=texture2D(fissure,cut).xyz*2.-1.;
+   float relief=clamp(.87+dot(detail,vec3(-.68,.76,.17)),.28,1.55);
+   vec3 moss=texture2D(litter,uv/11.).rgb;
+   vec3 grass=mix(diffuseColor.rgb,moss*moss*.69,.52)*(.47+mid.r*.94+macro.g*.36);
+   grass*=.23+1.1*texture2D(litter,uv/49.).rgb;
+   vec3 stone=wall*wall*(.64+macro.r*.32)*(grain*1.75+.11)*relief;
+   stone*=mix(vec3(1.07,1.05,1.),vec3(1.7,.73,.44),smoothstep(450.,1050.,uv.x));
+   float stoneWeight=max(rock,smoothstep(122.,215.,h+45.*(ribs.r-.5)));
+   vec3 land=mix(grass,stone,stoneWeight);
+   land=mix(land,vec3(.94,.965,1.)*(.64+.38*mid.g+.24*relief),snow);
+   land=mix(vec3(.54,.43,.34)*grain*grain*1.8*relief,land,smoothstep(.1,4.9,h+macro.r*4.-1.));
    float treeShadow=texture2D(shadeMap,uv/4096.+.5).r;
    diffuseColor.rgb=land*mix(vec3(.29,.37,.5),vec3(1.),treeShadow);
   `)
  }
  // Crossed evergreen crowns with individual branch silhouettes.
+ // Branch sprays projected into a reusable crown. Each whorl casts shade
+ // on the one below it, leaving holes between the sunlit tips.
  const canvas=document.createElement('canvas')
- canvas.width=192;canvas.height=384
+ canvas.width=384;canvas.height=864
  const ctx=canvas.getContext('2d')
  let s=145
  const random=()=> (s=s*16807%2147483647)/2147483647
@@ -128,15 +155,28 @@ export function valley(scene){
   ctx.strokeStyle='rgb('+c+','+c+','+c+')';ctx.lineWidth=width
   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke()
  }
- stroke(96,20,96,384,7,98)
- for(let i=0;i<160;i++){
-  const y=322-i*2,sign=i%2?1:-1
-  const len=(.25+.75*random())*(y*.24+6)
-  const shade=90+random()*111+(1-y/342)*55
-  stroke(96,y,96+sign*len,y+len*.35,4,shade)
-  for(let j=0;j<52;j++){
-   const u=j/52,x=96+sign*len*u,b=y+len*.35*u
-   stroke(x,b,x+sign*random()*14,b+(random()-.43)*(9+len*.48),2+random()*3,shade+random()*36+(u<96?26:-15))
+ stroke(192,12,192,864,7,87)
+ for(let i=0;i<44;i++){
+  const t=i/44,y=38+698*t
+  const wide=22+148*t**.73
+  for(let k=0;k<7;k++){
+   const angle=i*2.41+k*.89
+   const len=wide*(.48+random()*.51),dx=sin(angle)*len
+   const dy=(.17+.27*t+.2*cos(angle))*len-10
+   const bright=125+53*cos(angle+.78)+37*(1-t)+random()*26
+   stroke(192,y,192+dx,y+dy,2.5,76)
+   for(let j=0;j<24;j++){
+    const u=j/24,x=192+dx*u,b=y+dy*u+6*sin(Math.PI*u)
+    const l=7+random()*19*(1.1-u*.68)
+    const end=x+(j%2?1:-1)*l+dx*.072
+    const ey=b+l*(random()*1.55-.52)-7*u
+    const lightness=bright*(.53+u*.66)
+    stroke(x,b,end,ey,2.1,lightness)
+    for(let m=0;m<9;m++){
+     const f=m/9
+     stroke(x+(end-x)*f,b+(ey-b)*f,x+(end-x)*f+random()*8-4,b+(ey-b)*f+random()*13-7,1.2,lightness+random()*49)
+    }
+   }
   }
  }
  const map=new T.CanvasTexture(canvas)
@@ -169,7 +209,7 @@ export function valley(scene){
    if(h<3||h>143||noise(x/86,z/86)<.29+rand()*.26)continue
    if(Math.hypot(x+60,z-720)<10)continue
    pines.push({x,z})
-   const tall=7+rand()*15,c=new T.Color(0x173e37).lerp(new T.Color(0x788037),rand()*.71)
+   const tall=7+rand()*15,c=new T.Color(0x193f36).lerp(new T.Color(0x667337),rand()*.74)
    // Project each crown along the sun direction to the first rise in the slope.
    let reach=6
    for(;reach<tall/sun.y;reach+=5){
@@ -188,7 +228,7 @@ export function valley(scene){
    for(let j=0;j<2;j++){
     dummy.position.set(x,h+tall*.40,z)
     dummy.rotation.y=x+j*Math.PI/2
-    dummy.scale.set(tall*.55,tall*1.15,1)
+    dummy.scale.set(tall*.54,tall*1.13,1)
     dummy.updateMatrix();trees.setMatrixAt(count,dummy.matrix);trees.setColorAt(count++,c)
    }
   }
@@ -221,6 +261,7 @@ export function valley(scene){
   .replace('100.0, 2.0','540.0, 3.5')
   .replace('vec3 outgoingLight = albedo;',`
    float depth=texture2D(depthMap, worldPosition.xz/4104.+.5).r;
+   depth=clamp(depth+noise.r*.34+noise.g*.22,0.,1.);
    vec3 shallow=mix(vec3(.13,.38,.29),vec3(.008,.235,.209),smoothstep(.0,.42,depth));
    vec3 lake=mix(shallow,vec3(.006,.075,.098),smoothstep(.19,1.,depth));
    float fresnel=.08+.75*pow(1.-theta,3.4);

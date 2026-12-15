@@ -1,7 +1,7 @@
 import * as T from './walk/three.js'
 import {perchedEagle,home,makeNest,makeFlock} from './family.js'
 import {eagle} from './eagle.js'
-import {meadow,wilds,clearing,landmarks} from './wilds.js'
+import {updateScenery,meadow,wilds,clearing,landmarks} from './wilds.js'
 import {valley,height,rand,river,pines} from './valley.js'
 const $=id=>document.getElementById(id)
 const {sin,cos,min,max,abs,hypot,atan2,PI}=Math
@@ -11,13 +11,18 @@ let renderer
 try{renderer=new T.WebGLRenderer({antialias:true})}
 catch(error){$('launch').textContent='Enable WebGL in your browser to fly.';throw error}
 document.body.prepend(renderer.domElement)
+let resolution=1
 function resize(){
- renderer.setPixelRatio(min(1.6,devicePixelRatio,1740/max(innerWidth,innerHeight)))
+ renderer.setPixelRatio(resolution*min(1.6,devicePixelRatio,1740/max(innerWidth,innerHeight)))
  renderer.setSize(innerWidth,innerHeight)
  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
 }
 onresize=resize;resize()
-const lightScene=valley(scene)
+const updateValley=valley(scene)
+function lightScene(camera,t){
+ updateScenery(camera)
+ updateValley(camera,t)
+}
 const branches=wilds(scene)
 const groundPatch=meadow(scene)
 const {body,pose}=eagle()
@@ -25,8 +30,33 @@ scene.add(body)
 const fish=[]
 const ring=new T.RingGeometry(1.97,2.06,48)
 const ripple=new T.MeshBasicMaterial({color:0xd3ffff,transparent:true,opacity:.68})
-const fishBody=new T.SphereGeometry(1,10,8)
-const scales=new T.MeshStandardMaterial({color:0xffa039})
+// Taper the trout from gills to caudal peduncle and flex the tail in the shader.
+const profile=[[0,.012],[.09,.128],[.24,.225],[.43,.244],[.66,.166],[.81,.062],[.88,.108],[1,.208]]
+const troutGeometry=new T.PlaneGeometry(1,1,20,32)
+const positions=troutGeometry.attributes.position,fishColors=[]
+for(let i=0;i<positions.count;i++){
+ const a=(positions.getX(i)+.5)*2*PI
+ const v=.5-positions.getY(i)
+ const section=profile.findIndex(([t])=>t>=v)
+ const [a0,r0]=profile[max(0,section-1)],[a1,r1]=profile[section]
+ const r=T.MathUtils.lerp(r0,r1,(v-a0)/max(.01,a1-a0))
+ const tail=T.MathUtils.smoothstep(v,.8,.93)
+ const color=new T.Color(0xecc881).lerp(new T.Color(0xbd5d30),1-abs(sin(a))).lerp(new T.Color(0x6f6744),max(0,sin(a)))
+ if(v>.17&&v<.75&&sin(i*341.12)>.87)color.multiplyScalar(.36)
+ fishColors.push(color.r,color.g,color.b)
+ positions.setXYZ(i,cos(a)*r*(.74-tail*.61),sin(a)*r,-1+2.12*v-tail*.11*cos(a)**2)
+}
+troutGeometry.setAttribute('color',new T.Float32BufferAttribute(fishColors,3))
+troutGeometry.computeVertexNormals()
+const swim={value:0}
+const scales=new T.MeshStandardMaterial({vertexColors:true,roughness:.31,metalness:.14,side:T.DoubleSide})
+scales.onBeforeCompile=s=>{
+ s.uniforms.swim=swim
+ s.vertexShader='uniform float swim;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  transformed.x+=sin(swim*8.-position.z*3.+modelMatrix[3].x)*.21*smoothstep(-.55,1.,position.z);
+ `)
+}
 for(let i=0;i<136;i++){
  let z=i===0?545:rand()*2870-1435
  let x=i===0?0:river(z)+(rand()-.5)*147
@@ -40,11 +70,8 @@ for(let i=0;i<136;i++){
  const group=new T.Group()
  const hoop=new T.Mesh(ring,ripple);hoop.rotation.x=-PI/2
  group.add(hoop)
- const trout=new T.Mesh(fishBody,scales)
- trout.scale.set(.29,.25,1.06)
- const tail=new T.Mesh(new T.ConeGeometry(.39,.57,4),scales)
- tail.rotation.x=-PI/2;tail.position.z=1.07
- group.add(trout,tail);scene.add(group)
+ const trout=new T.Mesh(troutGeometry,scales)
+ group.add(trout);scene.add(group)
  fish.push({x,z,group,hoop,wait:0})
 }
 const dot=document.createElement('canvas')
@@ -94,7 +121,7 @@ function land(injured=false){
  resting=injured
  if(injured)cargo=0
  perched=true;returning=false;health=3;nestTime=0
- held.clear()
+ held.clear();swipe=null
  flock.settle(time)
  splash.visible=false
  $('game').hidden=true;$('roost').hidden=false
@@ -115,7 +142,8 @@ function depart(){
  yaw=next?atan2(next.x-x,z-next.z):.33
  speed=19;pitch=.09;bank=dive=flap=0;peak=y
  hitAt=caught=-10
- held.clear()
+ held.clear();swipe=null
+ resetMotion()
  message(youngCount()?'Your young eagles are flying with you':'Hold dive toward a gold ring',3)
 }
 function roost(dt){
@@ -129,6 +157,7 @@ function roost(dt){
    updateNest()
   }
  }
+ cam.fov=60;cam.updateProjectionMatrix()
  const t=nestTime
  animateNest(t,fed,feeding?youngCount():-1,true)
  body.visible=false
@@ -180,7 +209,7 @@ function selectLanding(branch){
   message(branch?'No branches nearby · fly toward a leafy grove':'No clear ground nearby · fly toward a meadow',3)
   return
  }
- returning=false;held.clear()
+ returning=false;held.clear();swipe=null
  const from=new T.Vector3(x,y,z),distance=from.distanceTo(choice.pos)
  const duration=clamp(distance/38,1.6,13)
  flock.settle(time)
@@ -203,7 +232,7 @@ function descend(dt){
  bank=damp(bank,0,5,dt);dive=0;flap=f>.7 ? .91:.16
  if(f<1)return
  rest=choice;approach=null
- flock.settle(time);held.clear()
+ flock.settle(time);held.clear();swipe=null
  if(!rest.base)groundPatch(dest)
  sleeper.bird.position.copy(dest)
  sleeper.bird.rotation.y=rest.base?PI/2-rest.angle:PI-yaw
@@ -221,9 +250,11 @@ function launch(){
  y=rest.pos.y+2
  rest=null;lastDeparture=time;pitch=.42;speed=15;flap=1;dive=bank=0
  sleeper.bird.visible=false;body.visible=true
+ resetMotion()
  message('Back in flight',1.5)
 }
 function lookAround(dt){
+ cam.fov=60;cam.updateProjectionMatrix()
  time+=dt
  sleeper.head.rotation.y=.39*sin(time*1.6)
  const pos=rest.pos
@@ -232,12 +263,6 @@ function lookAround(dt){
  cam.position.y=max(cam.position.y,height(cam.position.x,cam.position.z)+1.1)
  cam.lookAt(pos.x,pos.y+.52,pos.z)
  lightScene(cam,time);renderer.render(scene,cam)
-}
-renderer.domElement.onpointerdown=e=>{
- if(rest)renderer.domElement.setPointerCapture(e.pointerId)
-}
-renderer.domElement.onpointermove=e=>{
- if(rest&&renderer.domElement.hasPointerCapture(e.pointerId))orbit-=e.movementX*.012
 }
 function explore(){
  site=site===landmarks.length-1?-1:site+1;visited=false
@@ -250,7 +275,7 @@ $('takeoff').onclick=launch
 
 function toggleHome(){
  if(!flying||perched)return
- approach=null;returning=!returning;held.clear()
+ approach=null;returning=!returning;held.clear();swipe=null
  message(returning?'Flying home · steer to cancel':'Free flight',2)
 }
 $('home').onclick=toggleHome
@@ -295,12 +320,12 @@ function collect(prey,helper=false){
  if(cargo+fed<4)cargo++
  const action=helper?'Your eaglet caught a fish':plunge?'High dive!':'Fish caught!'
  message(action+'  +'+bonus+(cargo?' · Fly to the nest to feed':''),3.2)
- if(!helper){peak=0;speed=max(speed,24);pitch=.4}
+ if(!helper){peak=0;speed=max(speed,24);pitch=.19;flight.load=1}
 }
 
 function message(text,duration){notice=text;until=time+duration}
 function pause(){
- flying=false;held.clear()
+ flying=false;held.clear();swipe=null
  $('menu').hidden=false;$('game').hidden=true
  $('start').innerHTML='Resume flight<span>→</span>'
 }
@@ -309,7 +334,7 @@ function play(){
  const first=!started
  flying=started=true
  $('menu').hidden=true;$('game').hidden=false
- if(first)message('Dive toward the gold ring · '+(matchMedia('(pointer:coarse)').matches?'hold Dive':'hold W'),4.5)
+ if(first)message('Hold W or drag down · skim through the gold ring',4.5)
 }
 $('pause').onclick=pause
 $('start').onclick=play
@@ -345,42 +370,105 @@ for(const b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{approach=null;returning=false;b.setPointerCapture(e.pointerId);held.add(b.dataset.key)}
  b.onlostpointercapture=()=>held.delete(b.dataset.key)
 }
+// A spring recenters the bank. Keep the velocity when changing directions so
+// a tap trims the heading and a long press builds into a full carving turn.
+const flight={rollRate:0,phase:0,load:0,reach:0,heave:0,skim:0}
+let swipe=null
 const key=(a,b)=>Number(held.has(a)||held.has(b))
+function resetMotion(){
+ Object.assign(flight,{rollRate:0,load:0,reach:0,heave:0,skim:0})
+ swipe=null
+ cameraHeading=yaw
+ cameraTilt=.15
+}
+renderer.domElement.onpointerdown=e=>{
+ if(rest){
+  renderer.domElement.setPointerCapture(e.pointerId)
+ }else if(flying&&!perched&&!swipe){
+  swipe={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:0,y:0}
+  renderer.domElement.setPointerCapture(e.pointerId)
+ }
+}
+renderer.domElement.onpointermove=e=>{
+ if(rest&&renderer.domElement.hasPointerCapture(e.pointerId))orbit-=e.movementX*.012
+ if(swipe?.id!==e.pointerId)return
+ const range=clamp(min(innerWidth,innerHeight)*.155,58,124)
+ const axis=n=>Math.sign(n)*clamp((abs(n)-4)/range,0,1)
+ swipe.x=axis(e.clientX-swipe.startX)
+ swipe.y=axis(e.clientY-swipe.startY)
+ if(swipe.x||swipe.y){approach=null;returning=false}
+}
+renderer.domElement.onlostpointercapture=e=>{if(swipe?.id===e.pointerId)swipe=null}
+
 function steer(dt){
- const turn=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
- const down=key('KeyW','ArrowUp'),up=key('KeyS','ArrowDown'),stroke=key('Space')
- bank=damp(bank,turn,5,dt)
- yaw+=bank*dt*(1.36-speed*.012)
+ const turn=clamp(key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+(swipe?.x||0),-1,1)
+ const up=max(key('KeyS','ArrowDown'),-(swipe?.y||0))
+ const stroke=key('Space')
+ const down=up||stroke?0:max(key('KeyW','ArrowUp'),swipe?.y||0)
+ const response=turn?14:10
+ flight.rollRate+=dt*((turn-bank)*response*response-1.65*response*flight.rollRate)
+ bank=clamp(bank+flight.rollRate*dt,-1.04,1.04)
+ // A short initial yaw response makes fine aiming possible even at high speed.
+ const agility=1.82/(1+.016*max(0,speed-18))
+ yaw+=dt*(.23*turn+.77*bank)*agility
  const radius=hypot(x,z)
  if(radius>1660){
   const target=atan2(-x,z),delta=target-yaw
   yaw+=atan2(sin(delta),cos(delta))*dt*3.6
   message('Returning to the valley',1.3)
  }
- const lift=stroke||up
- peak=max(peak,y)
- if(time-caught>3&&y>10&&!down)peak=y
- flap=damp(flap,stroke||speed<12?1:0,6,dt)
- dive=damp(dive,down&&!lift?1:0,4,dt)
- pitch=damp(pitch,lift?(stroke ? .54:.43):down?-.77:-.034,3.5,dt)
- speed=clamp(speed+dt*(-16*sin(pitch)+(stroke?9:0)-.26*(speed-16)-abs(bank)*1.8),10,49)
- x+=sin(yaw)*speed*cos(pitch)*dt;z-=cos(yaw)*speed*cos(pitch)*dt
+
+ // Unfold before reaching the ground. The look-ahead increases with airspeed.
+ let floor=.83
  const terrain=height(x,z)
- // Ease over rising ground before the wings reach the forest.
- let floor=.85
- for(let ahead=0;ahead<=36;ahead+=6){
-  const h=ahead?height(x+sin(yaw)*ahead,z-cos(yaw)*ahead):terrain
-  floor=max(floor,h+clamp(h*2+10,4,24)-ahead*.58)
+ for(let i=0;i<=8;i++){
+  const ahead=i*max(4.5,speed*.15)
+  const h=height(x+sin(yaw)*ahead,z-cos(yaw)*ahead)
+  floor=max(floor,h+clamp(h*2+10,4,24)-ahead*.55)
  }
  const opening=clamp((time-lastDeparture)/2,0,1)
- floor=opening<1?max(.85,terrain+1.2,Math.min(floor,terrain+1.2+opening*23)):floor
+ if(opening<1)floor=max(.83,terrain+1.2,min(floor,terrain+1.2+opening*23))
+ const clearance=max(0,y-floor)
+ const room=clamp(clearance/max(4,speed*.39),0,1)
+ const tuck=down*room
+ const previousPitch=pitch
+ const glide=-.046-.034*abs(bank)
+ const climb=max(up*.62,stroke*.68)
+ const requested=climb||glide*(1-down)-1.02*tuck
+ pitch=damp(pitch,requested,tuck>.05?6.8:climb?5.6:4.7,dt)
+ const pull=clamp((pitch-previousPitch)/dt*.37,0,1)
+ flight.load=damp(flight.load,pull,7,dt)
+ dive=damp(dive,tuck,tuck>dive?7:10,dt)
+ const sustain=(1-tuck)*clamp((14+down*8-speed)/7,0,1)
+ flap=damp(flap,max(stroke,sustain),stroke?13:6,dt)
+ flight.phase+=dt*(11.6+1.9*flap-.024*speed)
+ const beat=cos(flight.phase)
+ flight.heave=damp(flight.heave,-beat*flap*.078,14,dt)
+ // Gravity trades height for speed. Closing the wings cuts drag. Flaps
+ // deliver most of their thrust on the downstroke, with a soft speed ceiling.
+ const drag=(.0039-.0022*dive)*speed*speed
+ const thrust=flap*(14+10*max(0,-beat))
+ const gravity=-sin(pitch)*(pitch<0?26:18)
+ const turning=abs(bank)*(1.05+speed*.036)
+ speed=clamp(speed+dt*(gravity+thrust-drag-turning),10,68)
+ peak=max(peak,y)
+ if(time-caught>3&&y>10&&!down)peak=y
+ const travel=speed*cos(pitch)*dt
+ x+=sin(yaw)*travel;z-=cos(yaw)*travel
  y=clamp(y+speed*sin(pitch)*dt,floor,620)
  if(y<=floor+.01)pitch=max(0,pitch)
  if(y>=620)pitch=min(0,pitch)
+ // Near the surface the wings flare and the feet extend for the strike.
+ flight.reach=damp(flight.reach,down*clamp(1-(y-1)/6,0,1),12,dt)
+ flight.skim=damp(flight.skim,down,10,dt)
 }
 function advance(dt){
  if(perched||rest)return
  time+=dt
+ if(approach||returning){
+  flight.phase+=dt*12
+  flight.heave=flight.reach=flight.skim=flight.rollRate=flight.load=0
+ }
  if(approach){descend(dt);return}
  if(returning)guide(dt)
  else steer(dt)
@@ -394,20 +482,21 @@ function advance(dt){
 }
 let targetFish=null,lastDeparture=-10
 function hunt(t){
+ swim.value=t
  let nearest=null,best=Infinity
  for(const prey of fish){
   const {group,hoop}=prey
   group.visible=prey.wait<=time
   if(!group.visible)continue
-  group.position.set(prey.x+sin(t*.82+prey.z)*1.7,.13,prey.z+cos(t*.62)*1.2)
-  group.rotation.y=t*.65+prey.z
+  group.position.set(prey.x+sin(t*.82+prey.z)*1.7,.012,prey.z+cos(t*.62)*1.2)
+  group.rotation.y=atan2(-1.394*cos(t*.82+prey.z),.744*sin(t*.62))
   hoop.scale.setScalar(1+.22*sin(t*3+prey.z))
   const dx=group.position.x-x,dz=group.position.z-z,dist=hypot(dx,dz)
   const angle=atan2(dx,-dz)-yaw
   const tutorial=score===0&&prey===fish[0]&&cos(angle)>.75
   const rank=dist*(1+3*(1-cos(angle)))*(tutorial ? .18 : 1)
   if(rank<best){nearest=prey;best=rank}
-  if(flying&&!returning&&dist<5&&y<3.4&&speed>17&&(dive>.12||pitch<-.08)){
+  if(flying&&!returning&&dist<5&&y<3.4&&speed>17&&(flight.skim>.12||pitch<-.08)){
    collect(prey)
   }
  }
@@ -415,7 +504,7 @@ function hunt(t){
 }
 function locate(marker,world,limit=.85){
  const point=world.clone().project(cam)
- const angle=atan2(world.x-x,z-world.z)-yaw
+ const angle=atan2(world.x-x,z-world.z)-cameraHeading
  const behind=cos(angle)<0||point.z>1
  const px=behind?(sin(angle)<0?-1:1):point.x
  marker.style.left=50+clamp(px,-limit,limit)*50+'%'
@@ -471,34 +560,57 @@ function hud(){
  const advice=y>home.y+23?'Dive toward the nest':y<home.y-23?'Flap to reach the nest':'Fly close to land'
  $('hint').textContent=time<until?notice:returning?'Flying to the nest':nearHome?advice:cargo?'Follow the green nest marker to feed your chicks':y<4?'Skim through a ring while diving':''
 }
-function render(t){
+let cameraHeading=0,cameraTilt=.15
+function render(t,dt=1/60){
  const intro=!started
  body.visible=true;carried.visible=cargo>0
- body.position.set(x,y,z)
- body.rotation.set(intro ? .07:pitch,-yaw,intro?-.085:-bank*.87,'YXZ')
- pose(t,flap,dive)
- const distance=(intro?5.7:6.1)*max(1,1.35/cam.aspect)
- const angle=intro ? .149:.15+max(0,-pitch)*.66*clamp((y-max(1,height(x,z)+24))/24,0,1)-min(.13,max(0,pitch)*.42)
- const rise=angle+(intro ? .088:.085)
- cam.position.set(x-sin(yaw)*distance*cos(rise),y+distance*sin(rise),z+cos(yaw)*distance*cos(rise))
- cam.position.y=max(cam.position.y,height(cam.position.x,cam.position.z)+1)
- cam.rotation.set(-angle,-yaw,-bank*.13,'YXZ')
+ body.position.set(x,y+flight.heave,z)
+ // Limit roll close to the water so the lower wing can clear a skim.
+ const roll=bank*clamp((y-.25)/2.1,.22,.99)
+ body.rotation.set(intro ? .07:pitch,-yaw,intro?-.085:-roll,'YXZ')
+ pose(t,flap,dive,bank,pitch,flight.load,intro?t*10:flight.phase,flight.reach)
+ const rush=clamp((speed-19)/39,0,1)
+ const fov=intro?57:60+13*rush
+ cam.fov=intro?fov:damp(cam.fov,fov,5,dt)
+ cam.updateProjectionMatrix()
+ const distance=(intro?5.45:5.95+rush*.36)*max(1,1.35/cam.aspect)
+ const safe=clamp((y-max(1,height(x,z)+16))/max(12,speed*.61),0,1)
+ const targetTilt=.16+max(0,-pitch)*.91*safe-min(.39,max(0,pitch)*.72)
+ cameraTilt=intro ? .149:damp(cameraTilt,targetTilt,8,dt)
+ const delta=yaw-cameraHeading
+ cameraHeading+=atan2(sin(delta),cos(delta))*(1-Math.exp(-8*dt))
+ const rise=cameraTilt+.093
+ cam.position.set(x-sin(cameraHeading)*distance*cos(rise),y+distance*sin(rise),z+cos(cameraHeading)*distance*cos(rise))
+ cam.position.y=max(cam.position.y,height(cam.position.x,cam.position.z)+1.2,1.1)
+ const vertical=atan2(cam.position.y-y,distance*cos(rise))-.093
+ cam.rotation.set(-vertical,-cameraHeading,-bank*.19,'YXZ')
  cam.updateMatrixWorld()
  lightScene(cam,t);animateNest(t,fed,-1)
  if(intro)hunt(t)
  else hud()
  renderer.render(scene,cam)
 }
+// Keep text at native resolution while adjusting WebGL resolution to frame time.
+let sampleSeconds=0,sampleFrames=0
+function adapt(dt){
+ sampleFrames++;sampleSeconds+=dt
+ if(sampleFrames<36||sampleSeconds<1)return
+ const fps=sampleFrames/sampleSeconds
+ const next=clamp(resolution+(fps<34?-.12:fps>56 ? .055:0),.58,1)
+ if(next!==resolution){resolution=next;resize()}
+ sampleSeconds=sampleFrames=0
+}
 let previous=performance.now()
 function frame(now){
- const dt=min(.12,(now-previous)/1000);previous=now
+ const dt=clamp((now-previous)/1000,0,.12);previous=now
  if(flying){
+  adapt(dt)
   const steps=Math.ceil(dt*60)
   for(let i=0;i<steps;i++)advance(dt/steps)
  }
  if(rest)lookAround(dt)
  else if(perched)roost(dt)
- else if(flying||!started)render(started?time:now*.001)
+ else if(flying||!started)render(started?time:now*.001,dt)
  requestAnimationFrame(frame)
 }
 frame(previous)
