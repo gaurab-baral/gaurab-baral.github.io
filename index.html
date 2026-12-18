@@ -16,8 +16,14 @@ h1{font:normal min(10vw,14vh)/1.1 Georgia,serif;letter-spacing:.13em;text-indent
 small{font-size:11px;letter-spacing:5px;font-weight:600}
 #title small:before,#title small:after{content:'';display:inline-block;vertical-align:middle;width:48px;height:1px;background:#ffebba;margin:0 16px}
 #launch{position:absolute;bottom:6%;width:100%}
-#start{background:#ffdb92;color:#302516;padding:18px 38px;border-radius:40px;box-shadow:0 6px 30px #02162055;font-weight:650;letter-spacing:.4px;font-size:17px}
-#start span{margin-left:20px}
+#modes{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;align-items:center}
+#story,#start{display:inline-flex;align-items:center;justify-content:center;min-height:56px;border-radius:40px;padding:14px 28px;font-weight:650;font-size:17px;letter-spacing:.2px;pointer-events:auto;box-shadow:0 6px 30px #02162055;text-decoration:none;text-shadow:none}
+#story,#story[hidden]+#start{background:#ffdb92;color:#302516}
+#story span,#start span{margin-left:16px}
+#story:hover{background:#ffe7b7}
+#start{background:#0a2532bc;border:1px solid #fff9;backdrop-filter:blur(10px)}
+#modes :focus-visible{outline:3px solid white;outline-offset:4px}
+@media(max-width:520px){#modes{flex-direction:column;gap:8px}#story,#start{min-height:46px;min-width:208px;font-size:15px;padding:10px 22px}}
 p{margin:3.5vh 0 0;display:flex;align-items:center;justify-content:center;gap:10px}
 kbd,#pause,#touch button{border:1px solid #fff7;background:#0d202b52;backdrop-filter:blur(12px);border-radius:7px;padding:6px 10px;font:600 12px system-ui}
 kbd:not(:first-child){margin-left:16px}
@@ -103,7 +109,11 @@ kbd:not(:first-child){margin-left:16px}
 <main>
 <section id="menu">
 <div id="title"><small>EAGLE FLIGHT</small><h1>SKYBOUND</h1></div>
-<div id="launch"><button id="start">Take flight<span>→</span></button>
+<div id="launch">
+<div id="modes">
+ <a id="story" href="./skybound/">Play story mode<span aria-hidden="true">→</span></a>
+ <button id="start">Classic flight</button>
+</div>
 <p><kbd>A　D</kbd> Steer <kbd>W</kbd> Dive <kbd>S</kbd> Pull up <kbd>Space</kbd> Flap <kbd>N</kbd> Nest</p>
 <p class="phone">Drag to steer · Swipe down to dive</p></div>
 </section>
@@ -132,5 +142,5 @@ kbd:not(:first-child){margin-left:16px}
 <header><small>THE EYRIE</small><h2 id="nestTitle">Home nest</h2><div id="nestStats"></div></header>
 <footer><div id="report" aria-live="polite"></div><button id="feed">Feed chicks</button><button id="leave">Fly out →</button></footer>
 </section>
-<script type="module" src="flight.js"></script>
+<script type="module" src="flight.js?v=story"></script>
 </html>

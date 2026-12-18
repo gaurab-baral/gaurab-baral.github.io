@@ -326,6 +326,7 @@ function collect(prey,helper=false){
 function message(text,duration){notice=text;until=time+duration}
 function pause(){
  flying=false;held.clear();swipe=null
+ $('story').hidden=true
  $('menu').hidden=false;$('game').hidden=true
  $('start').innerHTML='Resume flight<span>→</span>'
 }
@@ -340,6 +341,7 @@ $('pause').onclick=pause
 $('start').onclick=play
 onblur=()=>{if(flying&&!perched&&!rest)pause()}
 onkeydown=e=>{
+ if(e.target===$('story'))return
  if(rest){
   if(!e.repeat&&(e.code==='Space'||e.code==='Enter'))launch()
   return

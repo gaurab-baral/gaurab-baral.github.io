@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skybound</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23132c35'/%3E%3Cpath fill='%23fff5d7' d='M1 9Q9 9 16 15Q24 9 31 9L19 18L16 24L13 18Z'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;background:#0e222d;color:#fffaf0;overflow:hidden;touch-action:none}
+#canvas{display:block;outline:none}
+main{position:fixed;inset:0;display:grid;justify-items:center;background:linear-gradient(#041622cf, #0a24352e 54%,#061725ed),url(index.valley.png) center 60%/cover;transition:opacity .35s ease}
+header{position:absolute;top:13%;text-align:center}
+h1{font:normal clamp(38px,min(10vw,16vh),142px)/1.2 Georgia,serif;text-transform:uppercase;letter-spacing:.135em;margin:0 -.135em 0 0;text-shadow:0 4px 28px #10263475}
+svg{width:clamp(100px,18vw,320px);color:#fae9c1}
+section{position:absolute;bottom:10%;display:grid;justify-items:center;text-align:center;gap:18px;font:14px/1.5 system-ui,sans-serif;letter-spacing:.06em}
+button{font:600 14px system-ui,sans-serif;cursor:pointer;letter-spacing:.15em;text-transform:uppercase;padding:16px 36px;border-radius:3px;border:1px solid #faefd6;background:#faefd6;color:#102634;box-shadow:0 5px 25px #04162240}
+button:hover,button:focus-visible{background:white;outline:1px solid white;outline-offset:5px}
+progress{appearance:none;border:0;height:3px;width:min(300px,65vw);background:#ffffff40;accent-color:#ffeac0}
+progress::-webkit-progress-bar{background:transparent}
+progress::-webkit-progress-value{background:#ffeac0;transition:width .18s}
+progress::-moz-progress-bar{background:#ffeac0}
+#status{max-width:84vw;text-shadow:0 2px 6px #031624}
+.loading{position:relative;display:grid;overflow:hidden}
+.loading.warming::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffebc2,transparent);animation:drift 2.2s ease-in-out infinite;will-change:transform}
+.warming progress{opacity:.3}
+@keyframes drift{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+main a{position:absolute;bottom:14px;right:18px;color:#d6e6ed;font:12px system-ui,sans-serif;text-decoration:none}
+main a:hover{text-decoration:underline}
+@media(max-height:450px){header{top:5%} section{bottom:5%;gap:10px}button{padding:10px 25px}}
+@media(prefers-reduced-motion:reduce){main{transition:none}.loading.warming::after{animation:none}}
+</style>
+
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Skybound game"></canvas>
+<main id="cover">
+ <header>
+  <h1>Skybound</h1>
+  <svg aria-hidden="true" viewBox="0 0 240 30" fill="currentColor">
+   <path d="M2 12h74l10 1-10 1H2zm236 0h-74l-10 1 10 1h74zM89 4q18 1 31 9Q134 5 151 4l-12 6 4 .5-13 4.5 3 1-9 2-4 7-4-7-9-2 3-1-13-4.5 4-.5Z"/>
+  </svg>
+ </header>
+ <section>
+  <div id="track" class="loading warming"><progress id="progress" aria-label="Loading game"></progress></div>
+  <button hidden id="start">Take flight</button>
+  <div id="status" role="status">Preparing the valley…</div>
+  <noscript>Enable JavaScript to play Skybound.</noscript>
+ </section>
+ <a href="index.credits.txt" target="_blank" rel="noopener">Engine credits</a>
+</main>
+<script src="index.js"></script>
+<script>
+const canvas = document.getElementById('canvas');
+const progress = document.getElementById('progress');
+const track = document.getElementById('track');
+const statusText = document.getElementById('status');
+const start = document.getElementById('start');
+const cover = document.getElementById('cover');
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":72672160,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+let failed = false;
+canvas.addEventListener('contextmenu', event => event.preventDefault());
+function fail(message) {
+  failed = true;
+  console.error(message);
+  track.remove();
+  start.hidden = true;
+  statusText.textContent = message;
+}
+function showStart() {
+  if (failed) return;
+  if (!window.skyboundReady) return setTimeout(showStart, 100);
+  track.remove();
+  start.hidden = false;
+  statusText.textContent = navigator.maxTouchPoints ? 'Drag to steer  ·  Hold Fly to climb' : 'W A S D to steer  ·  Hold Space to climb';
+  start.focus({preventScroll:true});
+}
+start.onclick = () => {
+  window.skyboundStart = true;
+  canvas.focus({preventScroll:true});
+  cover.style.opacity = 0;
+  cover.style.pointerEvents = 'none';
+  setTimeout(() => cover.remove(), 400);
+};
+// Download fixed-size pieces. Godot still sees the original, verified pack.
+const partCount = 4;
+async function loadPack(report) {
+  const bytes = new Uint8Array(config.fileSizes['index.pck']);
+  const chunkSize = Math.ceil(bytes.length / partCount);
+  await Promise.all(Array.from({length: partCount},async (_, part) => {
+    const start = part * chunkSize;
+    const size = Math.min(bytes.length - start, chunkSize);
+    const response = await fetch('index.' + part + '.pck');
+    if (!response.ok) throw new Error('Could not load the game data. Please reload to retry.');
+    const reader = response.body.getReader();
+    let offset = 0;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (offset + value.length > size) throw new Error('Unexpected data size. Please reload.');
+      bytes.set(value, start + offset);
+      offset += value.length;
+      report(part, offset);
+    }
+    if (offset !== size) throw new Error('The download was interrupted. Please reload.');
+  }));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const digest = Array.from(hash, b => b.toString(16).padStart(2,'0')).join('');
+  if (digest !== '2f7725570ab1f5d5bd4a103cc98f4a79feee76ee22517390ef88ea8ac0af196b') {
+    throw new Error('Game files are out of date. Please refresh the page.');
+  }
+  return bytes;
+}
+async function boot() {
+  if (location.protocol === 'file:') return fail('Run Play Web.cmd or open this game through a web server.');
+  if (typeof Engine === 'undefined') return fail('Could not load index.js. Check your connection and reload.');
+  const missing = Engine.getMissingFeatures({threads:false});
+  if (missing.length) return fail('Your browser needs ' + missing.join(', ') + ' to run Skybound.');
+  const loaded = Array(partCount + 1).fill(0);
+  progress.max = config.fileSizes['index.pck'] + config.fileSizes['index.wasm'];
+  function report(part, size) {
+    if (failed) return;
+    loaded[part] = size;
+    progress.value = loaded.reduce((sum, bytes) => sum + bytes, 0);
+    const percent = Math.floor(100 * progress.value / progress.max);
+    track.classList.toggle('warming', percent === 100);
+    statusText.textContent = percent < 100 ? 'Loading Skybound  ·  ' + percent + '%' : 'Preparing the valley… The first launch can take a minute.';
+  }
+  const engine = new Engine({
+    ...config,
+    canvas,
+    args: ['--main-pack','index.pck',...config.args],
+    onProgress(current) { report(partCount, Math.min(current, config.fileSizes['index.wasm'])); },
+    onExit(code) { if (code) fail('Skybound stopped. Reload the page to try again.'); }
+  });
+  const [pack] = await Promise.all([loadPack(report), engine.init(config.executable)]);
+  report(partCount, config.fileSizes['index.wasm']);
+  await engine.preloadFile(pack, 'index.pck');
+  await engine.start();
+  showStart();
+}
+boot().catch(fail);
+</script>
+</body>
+</html>
+
